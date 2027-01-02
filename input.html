@@ -1,0 +1,43 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Input Cepat</title>
+<style>:root{color-scheme:dark}body{font:16px system-ui;background:#0b1020;color:#eef1ff;max-width:420px;margin:auto;padding:20px}
+select,input,button{box-sizing:border-box;width:100%;padding:14px;margin:6px 0;font-size:16px;border-radius:12px;border:1px solid #334;background:#141a30;color:inherit}
+button{background:#7aa8ff;color:#061024;font-weight:700}a{color:#7cc4ff}</style></head><body>
+<h2>Input Cepat</h2>
+<div id="msg" role="status">Memuat…</div>
+<div id="f" hidden>
+<select id="j"><option value="-1">Pengeluaran</option><option value="1">Pemasukan</option></select>
+<select id="k"><option>Makanan</option><option>Belanja</option><option>Transportasi</option><option>Tagihan</option><option>Hiburan</option><option>Lainnya</option></select>
+<select id="w"></select>
+<input id="n" inputmode="numeric" placeholder="Nominal (Rp)">
+<input id="t" placeholder="Keterangan (boleh kosong)">
+<button id="ok">Simpan</button></div>
+<p><a href="./">Buka aplikasi lengkap</a></p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t;
+const sb=supabase.createClient("https://rjpusyasdkyupmvdcsqa.supabase.co","sb_publishable_CY5D4Aodp_hr36h8OY2PXw_ySOZZfAm");
+let user;
+async function ambil(){const{data,error}=await sb.from('finance_data').select('data').maybeSingle();if(error)throw error;if(!data)throw Error('Data belum ada. Buka aplikasi lengkap dulu.');return data.data}
+(async()=>{try{
+const{data:{session}}=await sb.auth.getSession();
+if(!session)return say('Login dulu lewat aplikasi lengkap, lalu kembali ke sini.');
+user=session.user;const D=await ambil();
+$('#w').add(new Option('Dompet utama',0));
+(D.cards||[]).filter(c=>c.type!='usd').forEach(c=>$('#w').add(new Option(c.name,c.id)));
+say('');$('#f').hidden=false}catch(e){say('Gagal: '+e.message)}})();
+$('#j').onchange=()=>$('#k').hidden=$('#j').value=='1';
+$('#n').oninput=e=>{const a=e.target.value.replace(/\D/g,'');e.target.value=a?Number(a).toLocaleString('id-ID'):''};
+$('#ok').onclick=async()=>{
+const n=+$('#n').value.replace(/\D/g,''),s=+$('#j').value,w=+$('#w').value,v=s*n;
+if(!n)return say('Isi nominal.');
+$('#ok').disabled=true;say('Menyimpan…');
+try{const D=await ambil();D.tx=D.tx||[];
+const c=w&&(D.cards||[]).find(x=>x.id==w);if(w&&!c)throw Error('Rekening tidak ditemukan.');
+const saldo=w?+c.bal:(+D.base||0)+(+D.move||0)+D.tx.filter(x=>!x[4]).reduce((a,x)=>a+(+x[3]||0),0);
+if(s<0&&saldo<n)throw Error('Saldo tidak cukup.');
+const kat=s>0?'Pemasukan':$('#k').value,d=new Date(),tgl=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const r=[$('#t').value.trim()||kat,tgl,kat,v];if(w){r.push(w);c.bal=Math.round((+c.bal+v)*100)/100}D.tx.push(r);
+const{error}=await sb.from('finance_data').upsert({user_id:user.id,data:D,updated_at:d.toISOString()});if(error)throw error;
+say('✓ Tersimpan');$('#n').value='';$('#t').value=''}catch(e){say('Gagal: '+e.message)}
+$('#ok').disabled=false};
+</script></body></html>
